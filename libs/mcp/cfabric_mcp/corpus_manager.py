@@ -69,6 +69,8 @@ class CorpusManager:
         path: CorpusLocations,
         name: str | None = None,
         features: str | list[str] | None = None,
+        *,
+        compiled_path: CorpusLocation | None = None,
     ) -> CorpusInfo:
         """Load a corpus from one path or multiple ordered locations.
 
@@ -81,6 +83,10 @@ class CorpusManager:
             Name for the corpus (defaults to the first/base directory name)
         features: str | list[str] | None
             Features to load (defaults to all)
+        compiled_path : str | os.PathLike, optional
+            Explicit compiled artifact produced by Fabric.compile. Open only
+            this artifact; never fall back to source compilation on failure.
+            The caller must ensure it corresponds to the supplied locations.
 
         Returns
         -------
@@ -98,7 +104,12 @@ class CorpusManager:
         # how to compose feature files from multiple locations.
         CF = cfabric.Fabric(locations=location_strings, silent="deep")
 
-        if features:
+        if compiled_path is not None:
+            artifact = Path(compiled_path).expanduser().resolve()
+            if not artifact.is_file():
+                raise FileNotFoundError(f"Compiled artifact not found: {artifact}")
+            api = CF.openMapped(str(artifact), features=features or None)
+        elif features:
             if isinstance(features, list):
                 features = " ".join(features)
             logger.debug("Loading features: %s", features)
@@ -111,13 +122,12 @@ class CorpusManager:
             logger.error("Failed to load corpus from %s", location_display)
             raise RuntimeError(f"Failed to load corpus from {location_display}")
 
-        self._corpora[name] = (CF, api)
-        self._current = name
-
-        # Keep the historical scalar path value unchanged. For composed corpora
-        # provide a deterministic, human-auditable ordered representation.
+        # Build metadata before replacing a live corpus. A failed explicit
+        # open (including metadata construction) must leave it untouched.
         info_path = location_strings[0] if len(location_strings) == 1 else location_display
         info = CorpusInfo.from_api(api, name, info_path)
+        self._corpora[name] = (CF, api)
+        self._current = name
         logger.info(
             "Corpus '%s' loaded successfully: %d node types, %d node features, %d edge features",
             name,

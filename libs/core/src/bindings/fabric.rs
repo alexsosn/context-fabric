@@ -811,22 +811,38 @@ impl PyFabric {
         Ok(true)
     }
 
-    /// Open a compiled `.cfr` cache (see `compile`) and return its API.
-    ///
+    /// Open an explicitly compiled cache (see `compile`) without compiling.
     /// Args:
-    ///     cache_path: Path of the `.cfr` file.
+    ///     cache_path: Path of the compiled artifact.
+    ///     features: Optional feature selection, as in `load`; omitted exposes all.
+    /// The caller is responsible for matching the artifact to its source.
     #[allow(non_snake_case)]
-    fn openMapped(slf: &Bound<'_, Self>, cache_path: &str) -> PyResult<Py<PyCorpus>> {
+    #[pyo3(signature = (cache_path, features=None), text_signature = "($self, cache_path, features=None)")]
+    fn openMapped(
+        slf: &Bound<'_, Self>,
+        cache_path: &str,
+        features: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyObject> {
         let py = slf.py();
+        let requested = feature_names(features)?;
         let corpus = slf.borrow().inner.open_mapped(cache_path)?;
-        let api = PyCorpus::create(
-            py,
-            corpus,
-            FeatureVisibility::all(),
-            Some(slf.clone().unbind()),
-        )?;
-        slf.borrow_mut().api = Some(api.clone_ref(py));
-        Ok(api)
+        let visibility = if features.is_none_or(|value| value.is_none()) {
+            FeatureVisibility::all()
+        } else {
+            let unknown = slf.borrow().unknown_features(&corpus, &requested);
+            if !unknown.is_empty() {
+                slf.borrow().report_unknown(py, &unknown)?;
+                return Ok(PyBool::new(py, false).to_owned().into_any().unbind());
+            }
+            FeatureVisibility::requested(&corpus, &requested)?
+        };
+        let api = PyCorpus::create(py, corpus, visibility, Some(slf.clone().unbind()))?;
+        {
+            let mut fabric = slf.borrow_mut();
+            fabric.requested = requested;
+            fabric.api = Some(api.clone_ref(py));
+        }
+        Ok(api.into_any())
     }
 
     /// Show an informational message (TF `info`).
