@@ -4,7 +4,7 @@ on:
   push:
     branches: [master, main, cf-rust]
   pull_request:
-    branches: [master, main, cf-rust]
+    branches: [master, main, cf-rust, research/core-v0.6.0-public-compile-base]
 
 jobs:
   test-core:
