@@ -4,7 +4,7 @@ on:
   push:
     branches: [master, main, cf-rust]
   pull_request:
-    branches: [master, main, cf-rust]
+    branches: [master, main, cf-rust, research/upstream-explicit-validation-base]
 
 jobs:
   test-core:
