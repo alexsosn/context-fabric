@@ -93,3 +93,54 @@ def test_non_directory_member_location_fails_before_fabric(mini_corpus_path, tmp
 
     with pytest.raises(NotADirectoryError, match="not a directory"):
         manager.load([mini_corpus_path, not_directory])
+
+
+def test_public_compiled_load_preserves_selection_and_does_not_compile(mini_corpus_path, tmp_path):
+    import cfabric
+    import shutil
+
+    source = tmp_path / "source"
+    shutil.copytree(mini_corpus_path, source, ignore=shutil.ignore_patterns(".cf*", ".tf"))
+    module = _feature_only_module(tmp_path)
+    artifact = tmp_path / "opaque-compiled-artifact"
+    locations = [str(source), str(module)]
+    assert cfabric.Fabric(locations=locations, silent="deep").compile(str(artifact), silent="deep")
+    stamp = artifact.stat().st_mtime_ns
+    manager = CorpusManager()
+    info = manager.load(locations, name="prepared", features=["module_label"], compiled_path=artifact)
+    assert info.name == "prepared"
+    api = manager.get_api("prepared")
+    assert api.F.module_label.v(1) == "one"
+    assert api.F.otype.maxSlot == 5
+    assert "module_label" in api.Fall()
+    assert "number" not in api.Fall()
+    assert artifact.stat().st_mtime_ns == stamp
+    # The explicitly compiled object is outside either source directory.
+    assert not list(source.glob(".cf*"))
+    assert not list(module.glob(".cf*"))
+
+
+def test_failed_explicit_open_never_falls_back_to_native_load(mini_corpus_path, tmp_path):
+    import cfabric
+    import shutil
+
+    source = tmp_path / "source"
+    shutil.copytree(mini_corpus_path, source, ignore=shutil.ignore_patterns(".cf*", ".tf"))
+    artifact = tmp_path / "opaque-compiled-artifact"
+    assert cfabric.Fabric(locations=str(source), silent="deep").compile(str(artifact), silent="deep")
+    manager = CorpusManager()
+    manager.load(source, name="prepared", compiled_path=artifact)
+    previous = manager.get_api("prepared")
+    for bad_path in (tmp_path / "missing", tmp_path / "corrupt"):
+        if bad_path.name == "corrupt":
+            bad_path.write_bytes(b"not a compiled corpus")
+        with pytest.raises(Exception) as exc:
+            manager.load(source, name="prepared", compiled_path=bad_path)
+        assert not isinstance(exc.value, TypeError), "missing public compiled_path API"
+        assert manager.get_api("prepared") is previous
+        assert manager.current == "prepared"
+        assert not list(source.glob(".cf*"))
+    with pytest.raises(RuntimeError, match="Failed to load"):
+        manager.load(source, name="prepared", features=["missing_feature"], compiled_path=artifact)
+    assert manager.get_api("prepared") is previous
+    assert not list(source.glob(".cf*"))
