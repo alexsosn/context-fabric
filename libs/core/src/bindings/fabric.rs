@@ -815,7 +815,10 @@ impl PyFabric {
     /// Open an explicitly compiled cache (see `compile`) without compiling.
     /// Args:
     ///     cache_path: Path of the compiled artifact.
-    ///     features: Optional feature selection, as in `load`; omitted exposes all.
+    ///     features: Optional feature selection, as in `load`; None exposes all.
+    ///         An empty selection exposes only warp and text-API features.
+    /// Returns:
+    ///     The API, or False if an explicitly requested feature is unavailable.
     /// The caller is responsible for matching the artifact to its source.
     #[allow(non_snake_case)]
     #[pyo3(signature = (cache_path, features=None), text_signature = "($self, cache_path, features=None)")]
@@ -826,7 +829,8 @@ impl PyFabric {
     ) -> PyResult<PyObject> {
         let py = slf.py();
         let requested = feature_names(features)?;
-        let corpus = slf.borrow().inner.open_mapped(cache_path)?;
+        let inner = slf.borrow().inner.clone();
+        let corpus = py.allow_threads(|| inner.open_mapped(cache_path))?;
         let visibility = if features.is_none_or(|value| value.is_none()) {
             FeatureVisibility::all()
         } else {

@@ -82,7 +82,8 @@ class CorpusManager:
         name: str | None
             Name for the corpus (defaults to the first/base directory name)
         features: str | list[str] | None
-            Features to load (defaults to all)
+            Features to load (None, an empty string, or an empty list loads all,
+            matching the existing manager behavior).
         compiled_path : str | os.PathLike, optional
             Explicit compiled artifact produced by Fabric.compile. Open only
             this artifact; never fall back to source compilation on failure.

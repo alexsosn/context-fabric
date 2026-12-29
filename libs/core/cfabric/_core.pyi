@@ -5,7 +5,7 @@ Kept in sync with the runtime by `tests/python/test_stub.py` (mypy stubtest).
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Self, TypeAlias, final
+from typing import TYPE_CHECKING, Any, Literal, Self, TypeAlias, final, overload
 
 if TYPE_CHECKING:
     # NumPy is optional (the `numpy` extra); only `NodeFeature.vs_array` returns
@@ -205,7 +205,10 @@ class Fabric:
         module: str | None = None,
         silent: _Silent = "auto",
     ) -> bool: ...
-    def openMapped(self, cache_path: str, features: _FeatureNames | None = None) -> Corpus | bool: ...
+    @overload
+    def openMapped(self, cache_path: str, features: None = None) -> Corpus: ...
+    @overload
+    def openMapped(self, cache_path: str, features: _FeatureNames) -> Corpus | Literal[False]: ...
     def info(
         self, msg: object, tm: bool = True, nl: bool = True, cache: _CacheTarget = 0, force: bool = False
     ) -> None: ...
