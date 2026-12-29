@@ -6,7 +6,8 @@ from typing import assert_type
 
 import pytest
 
-from cfabric import Corpus, Fabric
+from cfabric import Fabric
+from cfabric._core import Corpus
 
 
 @pytest.fixture
